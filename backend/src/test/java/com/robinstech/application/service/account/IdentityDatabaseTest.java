@@ -39,7 +39,7 @@ class IdentityDatabaseTest {
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("不同訪客可參加共用活動，不能修改活動設定；會員可建立活動")
+    @DisplayName("訪客可瀏覽但不能抽獎或設定；會員可建立活動")
     void guestIsolationAndMemberRegistration() throws Exception {
         final String first = guests.create();
         final String second = guests.create();
@@ -50,6 +50,13 @@ class IdentityDatabaseTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.identity").value("GUEST"));
         mvc.perform(get("/api/campaigns/1").header("Authorization", "Bearer " + second)).andExpect(status().isOk());
         mvc.perform(get("/api/campaigns/1").header("Authorization", "Bearer " + first)).andExpect(status().isOk());
+        final UUID requestId = UUID.randomUUID();
+        final Integer stockBefore = jdbc.queryForObject("SELECT stock FROM prize WHERE campaign_id=1 ORDER BY id LIMIT 1", Integer.class);
+        mvc.perform(post("/api/campaigns/1/draws").header("Authorization", "Bearer " + first)
+                .contentType("application/json").content("{\"requestId\":\"" + requestId + "\",\"count\":1}"))
+                .andExpect(status().isForbidden());
+        assertEquals(stockBefore, jdbc.queryForObject("SELECT stock FROM prize WHERE campaign_id=1 ORDER BY id LIMIT 1", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM draw_request WHERE id=?", Integer.class, requestId));
         mvc.perform(put("/api/campaigns/1/configuration").header("Authorization", "Bearer " + first)
                 .contentType("application/json").content("{\"maxDrawsPerUser\":20,\"prizes\":[{\"prizeId\":1,\"name\":\"Gift\",\"stock\":1,\"expectedStock\":1,\"probability\":90}]}"))
                 .andExpect(status().isForbidden());
@@ -68,6 +75,19 @@ class IdentityDatabaseTest {
                 .content("{\"name\":\"訪客活動\"}")).andExpect(status().isForbidden());
         mvc.perform(get("/api/campaigns").header("Authorization", member))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].id").value(1));
+    }
+
+    @Test
+    @DisplayName("活動名稱包含 SQL 注入字元時只當作文字儲存，不影響資料表")
+    void sqlInjectionCharactersRemainLiteral() throws Exception {
+        final String username = "sql_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        final String name = "Sale'); DROP TABLE prize; --";
+        final var created = createCampaignWorker.create(username,
+                new com.robinstech.application.controller.lottery.dio.CreateCampaignDio(name));
+
+        assertEquals(name, jdbc.queryForObject("SELECT name FROM campaign WHERE id = ?", String.class, created.id()));
+        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM prize WHERE campaign_id = ?", Integer.class, created.id()));
+        assertNotNull(jdbc.queryForObject("SELECT to_regclass('public.prize')", String.class));
     }
     @Test
     @DisplayName("不同密碼並行首次使用相同帳號時，只能有一個成功且資料庫僅有一個雜湊")

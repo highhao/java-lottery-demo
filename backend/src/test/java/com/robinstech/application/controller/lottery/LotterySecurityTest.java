@@ -64,6 +64,17 @@ class LotterySecurityTest {
     }
 
     @Test
+    @WithMockUser(roles = "GUEST")
+    @DisplayName("訪客可查詢活動，但抽獎被拒絕且不呼叫抽獎服務")
+    void guestCanBrowseButCannotDraw() throws Exception {
+        mvc.perform(get("/api/campaigns/1")).andExpect(status().isOk());
+        mvc.perform(post("/api/campaigns/1/draws").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestId\":\"00000000-0000-0000-0000-000000000001\",\"count\":1}"))
+                .andExpect(status().isForbidden());
+        org.mockito.Mockito.verifyNoInteractions(drawRequestService);
+    }
+
+    @Test
     @WithMockUser(roles = "OTHER")
     @DisplayName("已登入但沒有玩家或管理員角色，不能查詢活動")
     void unrelatedRoleCannotViewCampaign() throws Exception {

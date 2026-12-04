@@ -66,7 +66,7 @@ public class LotteryController {
 
     @GetMapping("/history")
     @Operation(summary = "查詢目前使用者的抽獎紀錄")
-    @PreAuthorize("hasAnyRole('GUEST', 'MEMBER')")
+    @PreAuthorize("hasRole('MEMBER')")
     public ResponseDto<DrawHistoryPageDto> getMyHistory(
             @PathVariable final long campaignId,
             @RequestParam(defaultValue = "0") @Min(0) @Max(1000000) final int page,
@@ -76,7 +76,7 @@ public class LotteryController {
 
     @GetMapping("/history/{requestId}")
     @Operation(summary = "查詢本人單次抽獎的明細")
-    @PreAuthorize("hasAnyRole('GUEST', 'MEMBER')")
+    @PreAuthorize("hasRole('MEMBER')")
     public ResponseDto<DrawHistoryDetailPageDto> getMyHistoryDetails(
             @PathVariable final long campaignId, @PathVariable final UUID requestId,
             @RequestParam(defaultValue = "0") @Min(0) @Max(1000000) final int page,
@@ -86,7 +86,7 @@ public class LotteryController {
 
     @PostMapping("/draws")
     @Operation(summary = "執行單次或批次抽獎")
-    @PreAuthorize("hasAnyRole('GUEST', 'MEMBER')")
+    @PreAuthorize("hasRole('MEMBER')")
     public ResponseDto<DrawDto> draw(@PathVariable final long campaignId, @Valid @RequestBody final DrawDio input, final Authentication authentication) {
         return drawRequestService.request(campaignId, authentication.getName(), input);
     }

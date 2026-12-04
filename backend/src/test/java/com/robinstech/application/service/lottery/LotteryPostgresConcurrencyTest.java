@@ -81,10 +81,10 @@ class LotteryPostgresConcurrencyTest {
     }
 
     @Test
-    @DisplayName("兩位訪客透過 API 同時參加共用活動，最後一份庫存只發出一次")
+    @DisplayName("兩位會員透過 API 同時參加共用活動，最後一份庫存只發出一次")
     void differentGuestsCompeteThroughApi() throws Exception {
-        final String first = guests.create();
-        final String second = guests.create();
+        final String first = createMember();
+        final String second = createMember();
         final UUID firstRequest = UUID.randomUUID();
         final UUID secondRequest = UUID.randomUUID();
         final List<Integer> statuses = parallel(List.of(
@@ -95,7 +95,7 @@ class LotteryPostgresConcurrencyTest {
         assertEquals(0, jdbc.queryForObject("SELECT stock FROM prize WHERE id=1", Integer.class));
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM draw_result WHERE request_id IN (?, ?)", Integer.class, firstRequest, secondRequest));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1/history")
-                        .header("Authorization", "Bearer " + first))
+                        .header("Authorization", first))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items.length()").value(1))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].requestId").value(firstRequest.toString()))
@@ -103,61 +103,70 @@ class LotteryPostgresConcurrencyTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].drawCount").value(1))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].summary[0].count").value(1));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1/history/" + firstRequest)
-                        .header("Authorization", "Bearer " + first))
+                        .header("Authorization", first))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].sequence").value(1));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1/history/" + firstRequest)
-                        .header("Authorization", "Bearer " + second))
+                        .header("Authorization", second))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound());
     }
 
     @Test
     @DisplayName("多次抽獎只列一筆摘要，展開後明細獨立分頁")
     void batchHistoryIsGroupedAndDetailsArePaged() throws Exception {
-        final String guest = guests.create();
+        final String guest = createMember();
         final UUID id = UUID.randomUUID();
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/campaigns/1/draws")
-                        .header("Authorization", "Bearer " + guest)
+                        .header("Authorization", guest)
                         .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                         .content("{\"requestId\":\"" + id + "\",\"count\":11}"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1/history")
-                        .header("Authorization", "Bearer " + guest))
+                        .header("Authorization", guest))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items.length()").value(1))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].drawCount").value(11))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items[0].summary.length()").value(2));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1/history/" + id)
-                        .header("Authorization", "Bearer " + guest))
+                        .header("Authorization", guest))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items.length()").value(10))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.hasNext").value(true));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1/history/" + id + "?page=1")
-                        .header("Authorization", "Bearer " + guest))
+                        .header("Authorization", guest))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.items.length()").value(1))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.hasNext").value(false));
     }
 
     @Test
-    @DisplayName("不同訪客查詢同一活動時共享庫存，抽獎次數各自計算")
+    @DisplayName("不同會員查詢同一活動時共享庫存，抽獎次數各自計算")
     void guestsShareStockButHaveSeparateDrawCounts() throws Exception {
-        final String first = guests.create();
-        final String second = guests.create();
+        final String first = createMember();
+        final String second = createMember();
         assertEquals(200, drawThroughApi(first, UUID.randomUUID()));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1")
-                        .header("Authorization", "Bearer " + first))
+                        .header("Authorization", first))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.prizes[0].stock").value(0))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.remaining").value(19));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/campaigns/1")
-                        .header("Authorization", "Bearer " + second))
+                        .header("Authorization", second))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.prizes[0].stock").value(0))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.data.remaining").value(20));
     }
 
+    private String createMember() {
+        final String username = "member_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        final String password = "password123";
+        jdbc.update("INSERT INTO user_account(username, password_hash) VALUES (?, ?)", username,
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode(password));
+        return "Basic " + java.util.Base64.getEncoder().encodeToString(
+                (username + ":" + password).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
     private int drawThroughApi(final String token, final UUID id) throws Exception {
         return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/campaigns/1/draws")
-                .header("Authorization", "Bearer " + token)
+                .header("Authorization", token)
                 .contentType("application/json")
                 .content("{\"requestId\":\"" + id + "\",\"count\":1}"))
                 .andReturn().getResponse().getStatus();

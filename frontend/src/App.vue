@@ -10,6 +10,7 @@ const guestToken = ref(sessionStorage.getItem('lottery:guest-token') || '');
 const campaignId = ref(null);
 const password = ref('');
 const signedIn = ref(false);
+const loginOpen = ref(false);
 const prizes = ref([]);
 const remaining = ref(0);
 const count = ref(1);
@@ -105,10 +106,11 @@ async function refresh() {
   remainingEdits.value = Object.fromEntries(data.prizes.map(prize => [prize.id, prize.stock]));
 }
 
-async function startIdentity() {
+async function startIdentity(preferredCampaignId = null) {
   identity.value = await api('/api/identity');
   campaigns.value = await api('/api/campaigns');
-  campaignId.value = campaigns.value[0]?.id ?? null;
+  campaignId.value = campaigns.value.some(item => item.id === preferredCampaignId)
+    ? preferredCampaignId : campaigns.value[0]?.id ?? null;
   if (campaignId.value) {
     await refresh();
     loadPending();
@@ -120,12 +122,20 @@ async function startIdentity() {
 
 async function login() {
   busy.value = true; error.value = '';
+  const previousIdentity = identity.value;
+  const previousCampaignId = campaignId.value;
   try {
     identity.value = null;
     await api('/api/accounts/access', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: username.value, password: password.value }) });
-    await startIdentity();
-  } catch (e) { error.value = e.message; }
+    await startIdentity(previousCampaignId);
+    loginOpen.value = false;
+    historyOpen.value = false;
+    result.value = [];
+  } catch (e) {
+    identity.value = previousIdentity;
+    error.value = e.message;
+  }
   finally { busy.value = false; }
 }
 
@@ -146,11 +156,16 @@ async function enterGuest() {
 
 function logout() {
   signedIn.value = false; identity.value = null; password.value = ''; requestId.value = null;
-  result.value = []; historyOpen.value = false; page.value = 'play'; error.value = '';
+  result.value = []; historyOpen.value = false; loginOpen.value = false; page.value = 'play'; error.value = '';
 }
 
 async function draw(requestedCount) {
   if (busy.value) return;
+  if (identity.value?.identity === 'GUEST') {
+    error.value = '';
+    loginOpen.value = true;
+    return;
+  }
   if (!requestId.value && (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > maxBatchCount.value)) {
     error.value = message(`抽獎次數須為 1 至 ${maxBatchCount.value} 的整數。`, `Draw count must be an integer from 1 to ${maxBatchCount.value}.`);
     return;
@@ -282,10 +297,10 @@ async function saveConfiguration() {
     </section>
     <section v-if="signedIn && page === 'play' && campaignId" class="layout">
       <div class="wheel-card card"><PrizeWheel ref="wheel" :prizes="prizes" :no-prize-probability="noPrizeProbability"/><p class="wheel-note">依照活動機率抽選，結果由後端決定</p></div>
-      <div class="details card"><p class="eyebrow">DEMO CAMPAIGN</p><h2>試試你的手氣</h2><p>{{ identity?.identity === 'GUEST' ? '訪客' : '會員：' + identity?.displayName }} · 剩餘 <strong>{{ remaining }}</strong> 次</p>
+      <div class="details card"><p class="eyebrow">DEMO CAMPAIGN</p><h2>試試你的手氣</h2><p v-if="identity?.identity === 'GUEST'">訪客瀏覽中，登入會員後可抽獎</p><p v-else>會員：{{ identity?.displayName }} · 剩餘 <strong>{{ remaining }}</strong> 次</p>
         <ul><li v-for="(prize, index) in prizes" :key="prize.id"><span><i :style="{background: palette[index % palette.length]}"/>{{ prize.name }}</span><span>庫存 {{ prize.stock }} · 機率 {{ toPercent(prize.weight) }}%</span></li><li><span><i style="background: #dce2e8"/>銘謝惠顧</span><span>機率 {{ toPercent(noPrizeProbability) }}%</span></li></ul>
         <div class="draw-actions">
-          <label>抽獎次數
+          <label v-if="identity?.identity === 'MEMBER'">抽獎次數
             <select v-model.number="count" v-if="maxBatchCount <= 1000 || requestId" :disabled="busy || !!requestId || maxBatchCount === 0">
               <option v-if="maxBatchCount === 0 && !requestId" :value="1">沒有剩餘次數</option>
               <option v-if="requestId" :value="pendingCount">{{ pendingCount }} 次</option>
@@ -293,11 +308,11 @@ async function saveConfiguration() {
             </select>
             <input v-else v-model.number="count" type="number" min="1" :max="maxBatchCount" step="1" :disabled="busy">
           </label>
-          <button :disabled="busy || (!requestId && maxBatchCount === 0)" @click="draw(requestId ? pendingCount : count)">
-            {{ busy ? '處理中…' : requestId ? '重試原請求' : '立即抽獎' }}
+          <button :disabled="busy || (identity?.identity === 'MEMBER' && !requestId && maxBatchCount === 0)" @click="draw(requestId ? pendingCount : count)">
+            {{ busy ? '處理中…' : identity?.identity === 'GUEST' ? '登入後抽獎' : requestId ? '重試原請求' : '立即抽獎' }}
           </button>
         </div>
-        <button class="secondary" :disabled="busy" @click="loadHistory(0)">查看我的紀錄</button>
+        <button v-if="identity?.identity === 'MEMBER'" class="secondary" :disabled="busy" @click="loadHistory(0)">查看我的紀錄</button>
         <div v-if="result.length" class="result" aria-live="polite"><strong>抽獎結果（共 {{ result.length }} 次）</strong><ul><li v-for="item in resultSummary" :key="item.name"><span>{{ item.name }}</span><strong>{{ item.total }} 次</strong></li></ul></div>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </div>
@@ -312,6 +327,17 @@ async function saveConfiguration() {
         <p v-if="error" class="error" role="alert">{{ error }}</p>
       </div>
     </section>
+    <div v-if="signedIn && loginOpen" class="login-overlay" @click.self="loginOpen = false">
+      <section class="login-dialog card" role="dialog" aria-modal="true" aria-labelledby="member-login-title">
+        <h2 id="member-login-title">登入會員</h2><p>登入後回到目前活動，查看剩餘次數。</p>
+        <label>帳號<input v-model="username" autocomplete="username" maxlength="32"></label>
+        <label>密碼<input v-model="password" type="password" autocomplete="current-password" maxlength="64" @keyup.enter="login"></label>
+        <p class="input-hint">帳號 3～32 位英數字或底線；密碼 8～64 位非空白英文、數字或符號。未註冊時將建立帳號。</p>
+        <button :disabled="busy || !username || !password" @click="login">登入或註冊</button>
+        <button class="secondary" :disabled="busy" @click="loginOpen = false; password = ''; error = ''">取消</button>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+      </section>
+    </div>
     <section v-if="signedIn && page === 'play' && historyOpen" class="card history-list">
       <div class="history-heading"><div><p class="eyebrow">MY HISTORY</p><h2>我的抽獎紀錄</h2></div><button class="small secondary" @click="historyOpen = false">關閉</button></div>
       <p v-if="!historyItems.length">目前沒有抽獎紀錄。</p>
@@ -339,5 +365,6 @@ async function saveConfiguration() {
 .campaign-card{margin-bottom:24px}.campaign-title,.campaign-create{display:flex;justify-content:space-between;align-items:center;gap:16px}.campaign-create label{flex:1}.calculated{flex:1;color:#637080;font-size:14px}.calculated strong{display:block;color:#283348;margin-top:8px}@media(max-width:480px){.campaign-title,.campaign-create{align-items:stretch;flex-direction:column}.campaign-create .small{width:100%}}
 .campaign-select{margin-bottom:24px}.campaign-select label{margin-top:0}
 .input-hint{color:#68788a;font-size:12px;line-height:1.5;margin:-10px 0 12px}
+.login-overlay{position:fixed;inset:0;background:#0008;display:grid;place-items:center;padding:16px;z-index:100}.login-dialog{width:min(100%,430px);max-height:90vh;overflow:auto}.login-dialog .input-hint{margin:0 0 12px}
 .history-items .history-entry{display:block;padding:16px 0}.history-entry-heading{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.history-summary{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.history-summary span{background:#f9f4eb;color:#654d37!important;border-radius:8px;padding:6px 10px;font-size:13px!important}.history-details{padding:12px;background:#f8f9fb;border-radius:10px;margin-top:10px;line-height:1.9}
 </style>
