@@ -1,0 +1,18 @@
+{
+  "name": "lottery-ui",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "dependencies": {
+    "spin-wheel": "5.0.2",
+    "vue": "3.5.47"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "5.2.1",
+    "vite": "6.1.0"
+  }
+}
