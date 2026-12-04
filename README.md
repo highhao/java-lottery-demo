@@ -71,7 +71,11 @@ Flyway 以 `db/migration` 建立資料表，`demo` profile 額外載入 `db/demo
 
 ### Postman
 
-匯入 `postman/Q2.postman_collection.json`，確認 Collection 變數 `baseUrl` 為後端網址，再依編號順序執行；也可使用 Collection Runner 一次執行。預設為 `http://localhost:18082`，使用標準啟動埠時改為 `http://localhost:8081`。
+匯入 [Q2 Postman Collection](postman/Q2.postman_collection.json)，確認 Collection 變數 `baseUrl` 為後端網址，再依編號順序執行；也可使用 Collection Runner 一次執行。
+
+預設網址為 `http://localhost:18082`；使用標準啟動埠時改為 `http://localhost:8081`。
+
+測試情境包含訪客權限、會員登入、活動設定、單次與多次抽獎、重複請求、次數上限及無效輸入。
 
 集合每次執行會建立新的示範會員與活動，資料留在目前資料庫，請使用測試環境。Postman 測試不取代高併發或壓力測試。
 
@@ -126,7 +130,7 @@ docker compose -p lottery-ha-demo -f ha-demo/compose.yml stop primary
 docker compose -p lottery-ha-demo -f ha-demo/compose.yml exec --user postgres standby pg_ctl -D /var/lib/postgresql/data promote
 ```
 
-先前已演練雙實例分流與手動提升備庫；**會員限定抽獎的新版尚未重新演練**。尚未驗證高流量壓測、正式環境自動故障切換及切換期間交易。
+本機演練涵蓋雙實例分流與手動提升備庫；高流量壓測、正式環境自動故障切換及切換期間交易尚未驗證。
 
 演練使用非同步複寫，故障時尚未複寫的已提交資料可能遺失；提升備庫後不可直接重啟舊主庫，避免雙主。正式部署需另處理自動選主、舊主隔離、備份與監控。
 
