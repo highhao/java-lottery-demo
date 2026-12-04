@@ -1,0 +1,897 @@
+{
+  "info": {
+    "name": "Q2 電商轉盤 API 測試",
+    "description": "請先啟動後端，檢查 baseUrl；依編號順序執行。此集合會建立示範資料。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:18082"
+    },
+    {
+      "key": "memberPassword",
+      "value": "Postman123!"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 建立訪客",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/identity/guest",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "identity",
+            "guest"
+          ]
+        },
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"guestToken\", pm.response.json().data.token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 訪客查詢活動",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{guestToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns"
+          ]
+        },
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "var items = pm.response.json().data;",
+              "pm.test(\"至少有一個活動\", () => pm.expect(items.length).to.be.above(0));",
+              "pm.collectionVariables.set(\"browseCampaignId\", items[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 訪客不得抽獎",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{guestToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{browseCampaignId}}/draws",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{browseCampaignId}}",
+            "draws"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"count\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"錯誤碼應為 AUTH_002\", () => pm.expect(pm.response.json().code).to.eql(\"AUTH_002\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 建立會員或登入",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/accounts/access",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "accounts",
+            "access"
+          ]
+        },
+        "description": "每次執行產生新的示範會員；資料保留在目前資料庫。",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\":\"{{memberUsername}}\",\"password\":\"{{memberPassword}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "var name = \"pm_\" + pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\").slice(0, 20);",
+              "pm.collectionVariables.set(\"memberUsername\", name);",
+              "pm.collectionVariables.set(\"memberBasic\", btoa(name + \":\" + pm.collectionVariables.get(\"memberPassword\")));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 查詢會員身分",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/identity",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "identity"
+          ]
+        },
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"身分為會員\", () => pm.expect(pm.response.json().data.identity).to.eql(\"MEMBER\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 建立活動",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\": \"Postman 測試活動\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"campaignId\", pm.response.json().data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 查詢活動與獎品",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}"
+          ]
+        },
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "var data = pm.response.json().data;",
+              "pm.test(\"活動有三個獎品\", () => pm.expect(data.prizes).to.have.length(3));",
+              "pm.collectionVariables.set(\"prizeConfig\", JSON.stringify(data.prizes.map((p, i) => ({prizeId:p.id, name:p.name, stock:p.stock, expectedStock:p.stock, probability:[45,27,18][i]}))));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 設定每會員兩次抽獎機會",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/configuration",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "configuration"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"maxDrawsPerUser\":2,\"prizes\":{{prizeConfig}}}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 單次抽獎",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/draws",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "draws"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{drawRequestId}}\",\"count\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set(\"drawRequestId\", pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "var data = pm.response.json().data;",
+              "pm.test(\"回傳一筆結果\", () => pm.expect(data.results).to.have.length(1));",
+              "pm.collectionVariables.set(\"firstResult\", JSON.stringify(data.results));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 重送相同請求不重複抽獎",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/draws",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "draws"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{drawRequestId}}\",\"count\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"回傳原抽獎結果\", () => pm.expect(JSON.stringify(pm.response.json().data.results)).to.eql(pm.collectionVariables.get(\"firstResult\")));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 再抽一次",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/draws",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "draws"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"count\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 超過會員次數上限",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/draws",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "draws"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"count\":1}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"錯誤碼應為 LOT_010\", () => pm.expect(pm.response.json().code).to.eql(\"LOT_010\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 查詢剩餘次數",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}"
+          ]
+        },
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"剩餘次數為零\", () => pm.expect(pm.response.json().data.remaining).to.eql(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 查詢自己的紀錄",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/history?page=0",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "history?page=0"
+          ]
+        },
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"兩次有效請求各有一筆紀錄\", () => pm.expect(pm.response.json().data.items).to.have.length(2));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 無效抽獎次數",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/draws",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "draws"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"count\":0}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"錯誤碼應為 SYS_002\", () => pm.expect(pm.response.json().code).to.eql(\"SYS_002\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 未登入查詢遭拒",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns"
+          ]
+        },
+        "description": ""
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"錯誤碼應為 AUTH_003\", () => pm.expect(pm.response.json().code).to.eql(\"AUTH_003\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 建立多次抽獎測試活動",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Postman 多次抽獎活動\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"campaignId\", pm.response.json().data.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 一次連續抽三次",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept-Language",
+            "value": "zh-TW"
+          },
+          {
+            "key": "Authorization",
+            "value": "Basic {{memberBasic}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/campaigns/{{campaignId}}/draws",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "campaigns",
+            "{{campaignId}}",
+            "draws"
+          ]
+        },
+        "description": "",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"requestId\":\"{{$guid}}\",\"count\":3}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 狀態應為 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"回傳三筆結果\", () => pm.expect(pm.response.json().data.results).to.have.length(3));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -69,6 +69,14 @@ Flyway 以 `db/migration` 建立資料表，`demo` profile 額外載入 `db/demo
 
 ## 測試
 
+### Postman
+
+匯入 `postman/Q2.postman_collection.json`，確認 Collection 變數 `baseUrl` 為後端網址，再依編號順序執行；也可使用 Collection Runner 一次執行。預設為 `http://localhost:18082`，使用標準啟動埠時改為 `http://localhost:8081`。
+
+集合每次執行會建立新的示範會員與活動，資料留在目前資料庫，請使用測試環境。Postman 測試不取代高併發或壓力測試。
+
+### 單元與整合測試
+
 在專案目錄執行：
 
 ```powershell
